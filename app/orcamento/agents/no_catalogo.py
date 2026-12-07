@@ -152,7 +152,7 @@ async def processar_produto_paralelo(item, catalogo_empresa, empresa_atual, perm
             "status_estoque": "",
             "historico_saida": f"{int(prod_vetor['qtde_vendida'])} unidades vendidas",
             "score_embedding": round(score_embedding,4),
-            "score_final": round(score_final,4)
+            "score_final": round(score_final,4),
         })
 
     
@@ -161,11 +161,12 @@ async def processar_produto_paralelo(item, catalogo_empresa, empresa_atual, perm
     if(len(pool_reduzido) == 0):
         return {
             "id": "N/A", 
-            "descr": f"{nome_solicitado} (Não encontrado na Empresa {empresa_atual})", 
+            "descr": f"{nome_solicitado}", 
             "quantidade": item["quantity"], 
             "source": "catalogo", 
             "status_estoque": "",
             "status": "normal",
+            "descricao_solicitada": item["name"],
         }
 
     pool_formatado = json.dumps(pool_reduzido, ensure_ascii=False, default=str)
@@ -526,6 +527,7 @@ Não escreva markdown.
 
 Não escreva texto adicional.
 """    
+    
     response = await mapper_llm.ainvoke(prompt)
     
     if response.matches and response.matches[0].found:
@@ -537,6 +539,7 @@ Não escreva texto adicional.
             "source": "catalogo",
             "status_estoque": "",
             "status": "normal",
+            "descricao_solicitada": nome_solicitado
         }
 
         if not permitir_outros:
@@ -557,6 +560,7 @@ Não escreva texto adicional.
                 "source": "catalogo",
                 "status_estoque": "",
                 "status": "alternativo",
+                "descricao_solicitada": nome_solicitado
             })
 
             if len(produtos_alternativos) == 3:
@@ -566,7 +570,7 @@ Não escreva texto adicional.
     else:
         return {
             "id": "N/A", 
-            "descr": f"{nome_solicitado} (Não encontrado na Empresa {empresa_atual})", 
+            "descr": f"{nome_solicitado}", 
             "quantidade": item["quantity"], 
             # "preco": 0.0, 
             "source": "catalogo", 

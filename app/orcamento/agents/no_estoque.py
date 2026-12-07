@@ -20,6 +20,14 @@ async def inventory_node(state: AgentState):
             validated_results.append(item)
             continue
 
+        if item["status"] == "alternativo":
+            validated_results.append(item)
+            continue
+
+        if item.get("source") == "contrato":
+            validated_results.append(item)
+            continue
+
         try:
             id_limpo = int(float(str(item["id"]).strip()))
         except Exception as e:
@@ -105,7 +113,8 @@ async def inventory_node(state: AgentState):
                         "quantidade": item["quantidade"],
                         "source": f"Substituição (original: {item['id']})", 
                         "status_estoque": "SUBSTITUÍDO",
-                        "status": item.get("status", "normal")
+                        "status": item.get("status", "normal"),
+                        "descricao_solicitada": item.get("descricao_solicitada", item["descr"]),
                     })
             else:
                 item["status_estoque"] = "SEM ESTOQUE / SEM SIMILAR"

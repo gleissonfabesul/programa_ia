@@ -6,7 +6,7 @@ import pdfplumber
 
 
 def no_extrator_dados(state: DataProcessingState) -> Dict:
-    logger_api.info(" [BLOCO 1] LENDO ARQUIVO", flush=True)
+    logger_api.info(" [BLOCO 1] LENDO ARQUIVO")
     caminho_arquivo = state["file_path"]
     
     if not os.path.exists(caminho_arquivo):
@@ -36,7 +36,7 @@ def no_extrator_dados(state: DataProcessingState) -> Dict:
             "retry_count": 0
         }
     except Exception as e:
-        print(f"❌ Erro de leitura: {str(e)}", flush=True)
+        logger_api.error(f"❌ Erro de leitura: {str(e)}")
         return {"error_message": f"Erro de leitura: {str(e)}"}
 
 

@@ -35,6 +35,7 @@ async def extraction_node(state: AgentState):
         6. Considerar linhas de tabelas e planilhas como produtos válidos
         7. NÃO ignorar produtos apenas porque estão abaixo do primeiro bloco de texto
         8. Retornar SOMENTE produtos realmente solicitados
+        9. Arquivo morto é um produto
 
         Regras importantes:
         - Medidas como 500ml, 5kg, 200m, 180ml fazem parte da descrição
@@ -59,8 +60,8 @@ async def extraction_node(state: AgentState):
     res = await extraction_llm.ainvoke(prompt)
     pending = [{"name": m.product_name, "quantity": m.quantidade} for m in res.items]
 
-    logger.info(f"??????????????? O que foi extraido pelo Agente ???????????????????????")
-    logger.info(f"{pending}")
+    # logger.info(f"??????????????? O que foi extraido pelo Agente ???????????????????????")
+    # logger.info(f"{pending}")
     
     history = await repo.buscar_historico_produtos(state["customer_id"], state["cemp"])
     contract = await repo.buscar_produtos_contrato(state["customer_id"], state["cemp"])

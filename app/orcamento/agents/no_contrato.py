@@ -53,17 +53,18 @@ async def match_contract_node(state: AgentState):
                     "source": "contrato",
                     "status_estoque": "",
                     "status": "normal",
+                    "descricao_solicitada": item["name"]
                 })
                 continue  # Item resolvido pelo contrato, vai para o próximo
         
-        # Se a IA não achar match, ou tentar alucinar um ID inexistente na lista real, continua pendente
         nao_encontrados.append({
             "id": "N/A",
-            "descr": match_llm.matched_name,
+            "descr": item["name"],
             "quantidade": item["quantity"],
             "source": "contrato",
             "status_estoque": "",
             "status": "normal",
+            "descricao_solicitada": item["name"]
         })
     
     logger.info("🔌 [ESTEIRA: CONTRATO] Validação de tabelas de contrato finalizada.")

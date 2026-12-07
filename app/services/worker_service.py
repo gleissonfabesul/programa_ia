@@ -1,6 +1,7 @@
 import asyncio
 import json
 import magic
+import time
 from decimal import Decimal
 from io import BytesIO
 from app.orcamento.fluxo_orcamento import app as agent_app
@@ -27,8 +28,8 @@ async def executar_worker():
 
                 if(cont > 10):
                     logger.info(f"[Processo] Nenhum orçamento encontrado.")
-                    logger.info("[Processo] Entrando em espera por 4 minutos...")
-                    await asyncio.sleep(240)
+                    logger.info("[Processo] Entrando em espera por 1 minuto...")
+                    await asyncio.sleep(60)
                     logger.info("=============================== [Buscando Orçamentos] ===============================")
                     cont = 0  
 
@@ -42,7 +43,15 @@ async def executar_worker():
             try:
                 resultado = await processar_orcamento(habil_atividade)
 
-                itens_processados = await processar_itens_orcamento(habil_atividade["CD_CHAVE"], resultado, dados_texto.get("ccli"), dados_texto.get("cemp"),  dados_texto.get("PrecoMedio"))
+                itens_processados = await processar_itens_orcamento(
+                    habil_atividade["CD_CHAVE"],
+                    resultado.get("final_results", resultado),
+                    dados_texto.get("ccli"),
+                    dados_texto.get("cemp"),
+                    dados_texto.get("PrecoMedio"),
+                    dados_texto.get("PrecoUltimaCompra") is True,
+                    resultado.get("history_pool", []),
+                )
 
                 if(itens_processados):
                     await repositorio.alterar_situacao_orcamento(habil_atividade["CD_INDEX"], 172)
@@ -157,9 +166,9 @@ async def processar_orcamento(habil_atividade):
                 """
     }
 
-    logger.info("========== CONTEÚDO ENVIADO AO AGENTE ==========")
-    logger.info(input_data["raw_request"])
-    logger.info("================================================")
+    # logger.info("========== CONTEÚDO ENVIADO AO AGENTE ==========")
+    # logger.info(input_data["raw_request"])
+    # logger.info("================================================")
 
     resultado_grafo = await agent_app.ainvoke(input_data)
 
@@ -172,9 +181,20 @@ async def processar_orcamento(habil_atividade):
 
     logger.info(f"=============================== [Processo Finalizado] ===============================")
 
-    return dados_finais
+    return {
+        "final_results": dados_finais,
+        "history_pool": resultado_grafo.get("history_pool", []),
+    }
 
-async def processar_itens_orcamento(codGUID: str, itens: list, ccli: int, cemp: str, precMedio: bool):
+async def processar_itens_orcamento(
+    codGUID: str,
+    itens: list,
+    ccli: int,
+    cemp: str,
+    precMedio: bool,
+    precoUltimaCompra: bool = False,
+    history_pool=None,
+):
     repositorio = RepositorioProcessarOrcamentos()
     repositorio_produto = RepositorioProdutos()
     repositorio_cliente = RepositorioCliente()
@@ -186,9 +206,18 @@ async def processar_itens_orcamento(codGUID: str, itens: list, ccli: int, cemp: 
     for item in itens:
         id_produto = str(item.get("id", "")).strip().upper()
 
+        if item.get("status") == "alternativo" or id_produto == "N/A":
+            itens_agrupados.append(item.copy())
+            continue
+
+        id_produto = str(item.get("id", "")).strip().upper()
+
         encontrado = False
 
         for item_existente in itens_agrupados:
+                    # Só compara com outro principal
+            if item_existente.get("status") == "alternativo":
+                continue
 
             id_existente = str(
                 item_existente.get("id", "")
@@ -216,10 +245,22 @@ async def processar_itens_orcamento(codGUID: str, itens: list, ccli: int, cemp: 
 
     cont = 0
     nlai_principal = None
-    print("========== ITENS AGRUPADOS ==========")
-    for item in itens_agrupados:
-        print(item)
-    print("=====================================")
+    # print("========== ITENS AGRUPADOS ==========")
+    # for item in itens_agrupados:
+    #     print(item)
+    # print("=====================================")
+
+    # TESTE DE PRECO MEDIO
+    codigos = list(set(item["id"] for item in itens_agrupados if item.get("id") and str(item.get("id")).strip().upper() != "N/A"))
+    
+    # inicio = time.perf_counter()
+    # logger.info("[PRECO MEDIO] Iniciando busca dos preços médios...")
+
+    precos_medios = await repositorio_produto.buscar_preco_medio_lista(codigos, "0" + cemp)
+
+    # tempo = time.perf_counter() - inicio
+    # logger.info(f"[PRECO MEDIO] Consulta finalizada em {tempo:.4f} segundos. " f"Produtos encontrados: {len(precos_medios)}")
+
     for item in itens_agrupados:
         id_produto = str(item.get("id", "")).strip().upper()
         eh_alternativo = item.get("status") == "alternativo"
@@ -236,14 +277,45 @@ async def processar_itens_orcamento(codGUID: str, itens: list, ccli: int, cemp: 
                 valorTotal = preco * quantidade
             else:
                 preco = Decimal("0.00")
+        elif precoUltimaCompra and item.get("source") == "historico":
+            produto_historico = next(
+                (
+                    produto
+                    for produto in history_pool or []
+                    if str(produto.get("cpro")) == str(item.get("id"))
+                ),
+                None,
+            )
+            if produto_historico is None or produto_historico.get("prec") is None:
+                raise ValueError(
+                    f"Preço da última compra não encontrado no histórico para o produto {item.get('id')}."
+                )
+
+            repositorio_produto = RepositorioProdutos()
+            # logger.info(f"🔍 [BUSCANDO PREÇO ÚLTIMA COMPRA] Produto: {item.get('id')} - {ccli} - {cemp}")
+            precoProdutoHistorico = await repositorio_produto.buscar_historico_produto_preco(ccli, "0" + cemp, item.get("id"))
+
+            if precoProdutoHistorico is None:
+                preco = Decimal("0.00")
+            elif precoProdutoHistorico.get("prec") is None:
+                preco = Decimal("0.00")
+            else:
+                preco = Decimal(str(precoProdutoHistorico["prec"]))
+            
+            quantidade = Decimal(str(item.get("quantidade", 0)))
+            valorTotal = preco * quantidade
         else:
             if(precMedio):
-                logger.info(f"🔍 [BUSCANDO PREÇO MÉDIO] Produto: {item.get('id')}")
+                # logger.info(f"🔍 [BUSCANDO PREÇO MÉDIO] Produto: {item.get('id')}")
 
-                resultado_preco = await repositorio_produto.buscar_preco_medio(item.get("id"), "01")
-                if resultado_preco:
+                # resultado_preco = await repositorio_produto.buscar_preco_medio(item.get("id"), "01")
+
+                resultado_preco = precos_medios.get(item["id"])
+
+                # logger.info(f"🔍 [BUSCANDO PREÇO MÉDIO] Produto: {item.get('id')} - Preço médio encontrado: {resultado_preco}")
+
+                if resultado_preco is not None:
                     preco = Decimal(resultado_preco)
-                    print(preco)
                     quantidade = Decimal(str(item.get("quantidade", 0)))
                     valorTotal = preco * quantidade
                 else:
@@ -280,6 +352,7 @@ async def processar_itens_orcamento(codGUID: str, itens: list, ccli: int, cemp: 
             "CD_NLAI": 0 if eh_alternativo else nlai_principal,
             "TX_NOME": item.get("status_estoque"),
             "TX_FONE": cont,
+            "TX_LINK": item.get("descricao_solicitada") or "",
         }
 
         await repositorio.adicionar_produtos_relacionados( produto, codGUID )

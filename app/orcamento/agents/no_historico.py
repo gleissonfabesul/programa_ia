@@ -127,6 +127,7 @@ async def match_history_node(state: AgentState):
                     "source": "historico",
                     "status_estoque": "",
                     "status": "normal",
+                    "descricao_solicitada": item["name"]
                 })
                 continue
         

@@ -99,8 +99,8 @@ RETORNE SOMENTE O TEXTO EXTRAÍDO.
         for page in reader.pages:
             texto_completo.append(page.extract_text() or "")
 
-        logger.info("######### validando leutura do arquivo ######")
-        logger.info(f"{texto_completo}")
+        # logger.info("######### validando leutura do arquivo ######")
+        # logger.info(f"{texto_completo}")
         
         return "\n".join(texto_completo)
         

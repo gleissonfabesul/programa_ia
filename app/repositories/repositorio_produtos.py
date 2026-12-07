@@ -1,4 +1,4 @@
-from sqlalchemy import text
+from sqlalchemy import text, bindparam
 
 from app.database.session import (
     SessaoLocal
@@ -108,20 +108,50 @@ class RepositorioProdutos:
 
     async def buscar_historico_produtos(self, cliente_id: int, cemp: str):
         query = text("""
-        Select Top 300
-            OI.nume, 
-            OI.cpro, 
-            OI.descr, 
-            OI.prec, 
-            OI.qtde, 
-            OI.vtot,
-            PD.disp
-        from Fabesul.dbo.Orcamento O
-        Inner join Fabesul.dbo.OrcItem as OI ON OI.nume = O.nume
-        inner join Fabesul.dbo.ProdutDisp as PD ON OI.cpro = PD.cpro
-        where O.hora >= DATEADD(month, -3, GETDATE()) AND O.hora <= GETDATE()
-        AND O.ccli = :cliente_id AND PD.cemp = :cemp 
-        order by OI.nume DESC
+            WITH Historico AS
+            (
+                SELECT
+                    OI.nume,
+                    OI.cpro,
+                    OI.descr,
+                    OI.prec,
+                    OI.qtde,
+                    OI.vtot,
+                    PD.disp,
+                    O.dtnf,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY OI.cpro
+                        ORDER BY O.dtnf DESC, O.nume DESC
+                    ) AS RN
+                FROM Fabesul.dbo.NFiscal AS O
+                INNER JOIN Fabesul.dbo.NFItem AS OI
+                    ON OI.nume = O.nume
+                    AND OI.seri = O.seri
+                    AND OI.cemp = O.cemp
+                INNER JOIN Fabesul.dbo.NatuOp AS NT
+                    ON NT.cnat = OI.cnat
+                INNER JOIN Fabesul.dbo.ProdutDisp AS PD
+                    ON PD.cpro = OI.cpro
+                    AND PD.cemp = O.cemp
+                WHERE
+                    O.dtnf >= DATEADD(MONTH, -6, GETDATE())
+                    AND O.dtnf <= GETDATE()
+                    AND O.ccli = :cliente_id
+                    AND O.situ = 'I'
+                    AND NT.tipo = 'Venda'
+                    AND O.cemp = :cemp
+            )
+            SELECT TOP 300
+                nume,
+                cpro,
+                descr,
+                prec,
+                qtde,
+                vtot,
+                disp
+            FROM Historico
+            WHERE RN = 1
+            ORDER BY dtnf DESC
         """)
 
         with SessaoLocal() as db:
@@ -304,24 +334,22 @@ class RepositorioProdutos:
 
     async def buscar_preco_medio(self, cpro: int, cemp: str):
         query = text("""
-            SELECT 
-                CAST(AVG(X.prec) AS DECIMAL(18,2)) AS PreCli
-            FROM
-            (
-                SELECT TOP 400
-                    I.prec
-                FROM Fabesul.dbo.NFItem I WITH (NOLOCK)
-                INNER JOIN Fabesul.dbo.NFiscal N WITH (NOLOCK)
-                    ON N.cemp = I.cemp
-                AND N.seri = I.seri
-                AND N.nume = I.nume
-                WHERE I.cemp = :cemp
-                AND I.cpro = :cpro
-                AND I.prec > 0
-                AND N.situ = 'I'
-                ORDER BY N.dtnf DESC
-            ) X
-            OPTION (RECOMPILE);
+            SELECT
+                SUM(NI.qtde * NI.prec) / NULLIF(SUM(NI.qtde), 0) AS PreCli
+            FROM Fabesul.dbo.NFiscal AS NF
+                INNER JOIN Fabesul.dbo.NFItem AS NI
+                    ON NI.nume = NF.nume
+                    AND NI.seri = NF.seri
+                    AND NI.cemp = NF.cemp
+                INNER JOIN Fabesul.dbo.NatuOp AS NT
+                    ON NT.cnat = NI.cnat
+            WHERE
+                NF.dtnf >= DATEADD(MONTH, -3, GETDATE())
+                AND NF.dtnf <= GETDATE()
+                AND NF.situ = 'I'
+                AND NT.tipo = 'Venda'
+                AND NI.cpro = :cpro
+                AND NF.cemp = :cemp
             """)
 
         with SessaoLocal() as db:
@@ -334,3 +362,98 @@ class RepositorioProdutos:
                 return resultado.PreCli
 
             return None
+
+    async def buscar_preco_medio_lista(self, cpros: list[int], cemp: str):
+        if not cpros:
+            return {}
+
+        query = text("""
+            SELECT
+                NI.cpro,
+                SUM(NI.qtde * NI.prec) / NULLIF(SUM(NI.qtde), 0) AS PreCli
+            FROM Fabesul.dbo.NFiscal AS NF
+                INNER JOIN Fabesul.dbo.NFItem AS NI
+                    ON NI.nume = NF.nume
+                    AND NI.seri = NF.seri
+                    AND NI.cemp = NF.cemp
+                INNER JOIN Fabesul.dbo.NatuOp AS NT
+                    ON NT.cnat = NI.cnat
+            WHERE
+                NF.dtnf >= DATEADD(MONTH, -3, GETDATE())
+                AND NF.dtnf <= GETDATE()
+                AND NF.situ = 'I'
+                AND NT.tipo = 'Venda'
+                AND NI.cpro IN :cpros
+                AND NF.cemp = :cemp
+            GROUP BY
+                NI.cpro
+        """).bindparams(
+            bindparam("cpros", expanding=True)
+        )
+
+        with SessaoLocal() as db:
+            resultados = db.execute(
+                query,
+                {
+                    "cpros": cpros,
+                    "cemp": cemp
+                }
+            ).fetchall()
+
+            return {
+                resultado.cpro: resultado.PreCli
+                for resultado in resultados
+            }
+
+
+    async def buscar_historico_produto_preco(
+        self,
+        cliente_id: int,
+        cemp: str,
+        cpro: int
+    ):
+        query = text("""
+            SELECT TOP 1
+                OI.cpro,
+                OI.descr,
+                OI.prec,
+                O.dtnf
+            FROM Fabesul.dbo.NFiscal AS O
+            INNER JOIN Fabesul.dbo.NFItem AS OI
+                ON OI.nume = O.nume
+                AND OI.seri = O.seri
+                AND OI.cemp = O.cemp
+            INNER JOIN Fabesul.dbo.NatuOp AS NT
+                ON NT.cnat = OI.cnat
+            INNER JOIN Fabesul.dbo.ProdutDisp AS PD
+                ON PD.cpro = OI.cpro
+                AND PD.cemp = O.cemp
+            WHERE
+                O.dtnf >= DATEADD(MONTH, -6, GETDATE())
+                AND O.dtnf <= GETDATE()
+                AND O.ccli = :cliente_id
+                AND O.situ = 'I'
+                AND NT.tipo = 'Venda'
+                AND O.cemp = :cemp
+                AND OI.cpro = :cpro
+            ORDER BY
+                O.dtnf DESC,
+                O.nume DESC
+        """)
+
+        with SessaoLocal() as db:
+            resultado = db.execute(
+                query,
+                {
+                    "cliente_id": cliente_id,
+                    "cemp": cemp,
+                    "cpro": cpro
+                }
+            )
+
+            row = resultado.fetchone()
+
+            if row is None:
+                return None
+
+            return dict(row._mapping)
