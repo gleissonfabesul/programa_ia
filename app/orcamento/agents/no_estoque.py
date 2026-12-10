@@ -68,8 +68,8 @@ async def inventory_node(state: AgentState):
             
             if similares:
                 lista_cpros = [int(produto["cpro"]) for produto in similares]
+                dados_banco = await repositorio_produto.buscar_precos_produtos(state["cemp"], cliente.ccli, cliente.cate, cliente.contri, lista_cpros)
 
-            dados_banco = await repositorio_produto.buscar_precos_produtos(state["cemp"], cliente.ccli, cliente.cate, cliente.contri, lista_cpros)
 
             produtos_filtrados = [
                 {
@@ -114,7 +114,7 @@ async def inventory_node(state: AgentState):
                         "source": f"Substituição (original: {item['id']})", 
                         "status_estoque": "SUBSTITUÍDO",
                         "status": item.get("status", "normal"),
-                        "descricao_solicitada": item.get("descricao_solicitada", item["descr"]),
+                        "descricao_solicitada": item.get("descricao_solicitada") or item.get("name_original") or item["descr"],
                     })
             else:
                 item["status_estoque"] = "SEM ESTOQUE / SEM SIMILAR"
@@ -124,32 +124,3 @@ async def inventory_node(state: AgentState):
     logger.info("🔌 [ESTEIRA: ESTOQUE] Validação estoque dos produtos finalizado.")
 
     return {"final_results": validated_results}
-
-
-
-
-# prompt = f"""
-#                     Você é o assistente especialista em suprimentos B2B da Fabesul.
-#                     O cliente solicitou originalmente o item: '{item['name']}'
-#                     No entanto, este item exato está indisponível. Sua missão é escolher o substituto ideal.
-
-#                     OPÇÕES DE PRODUTOS SIMILARES DISPONÍVEIS COM ESTOQUE REAL:
-#                     {similares}
-
-#                     REGRAS CRÍTICAS DE BLOQUEIO (ORDEM DE PRIORIDADE MÁXIMA):
-#                     1. 🚨 TRAVA ABSOLUTA DE SACHÊS / MICRO-UNIDADES: 
-#                        - É terminantemente PROIBIDO substituir um produto de peso doméstico ou industrial por sachês fracionados de recepção (Ex: Se o cliente pediu Açúcar 5KG ou 1KG, é PROIBIDO sugerir 'Açúcar Sachê 5g', pois a aplicação comercial é totalmente diferente).
-                    
-#                     2. 🔄 REGRA DE CONVERSÃO DE FRACIONAMENTO (QUILOS E LITROS):
-#                        - Se o cliente solicitou um produto em embalagem grande (Ex: Açúcar 5KG, Alvejante 5L) e ele NÃO estiver disponível, você TEM PERMISSÃO para selecionar a embalagem menor correspondente para fracionamento (Ex: Açúcar 1KG ou Alvejante 1L), desde que seja o mesmo tipo de produto. 
-#                        - NOTA: Não se preocupe com a quantidade multiplicada agora, o sistema Python ajustará o faturamento depois. Foque em dar o match no produto de 1KG/1L.
-
-#                     3. 🚨 TRAVA DE VOLUMETRIA DURA PARA SACOS/COPOS/PAPEIS:
-#                        - Para itens de consumo direto por tamanho (Ex: Saco de Lixo 15L, Copo 200ml), você NÃO PODE sugerir tamanhos gigantescos ou minúsculos (Ex: É PROIBIDO substituir Saco de 15L por Saco de 100L, ou Copo de 50ml por Copo de 200ml). Na ausência do tamanho exato desses itens, retorne FALSO.
-
-#                     4. EQUIVALÊNCIA COMERCIAL: Dentre as opções válidas, escolha aquela que tiver o maior volume de vendas em 'historico_saida'.
-
-#                     RETORNO OBRIGATÓRIO (SIGA RIGOROSAMENTE):
-#                     Responda APENAS e estritamente com o número do 'cpro' do produto que você escolheu.
-#                     Não escreva justificativas, não crie blocos JSON, não coloque pontuação. Se nenhuma opção passar nas travas, responda apenas a palavra: FALSO
-#                     """

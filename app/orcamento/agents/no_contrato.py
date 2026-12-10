@@ -53,7 +53,7 @@ async def match_contract_node(state: AgentState):
                     "source": "contrato",
                     "status_estoque": "",
                     "status": "normal",
-                    "descricao_solicitada": item["name"]
+                    "descricao_solicitada": item["name_original"]
                 })
                 continue  # Item resolvido pelo contrato, vai para o próximo
         
@@ -64,7 +64,7 @@ async def match_contract_node(state: AgentState):
             "source": "contrato",
             "status_estoque": "",
             "status": "normal",
-            "descricao_solicitada": item["name"]
+            "descricao_solicitada": item["name_original"]
         })
     
     logger.info("🔌 [ESTEIRA: CONTRATO] Validação de tabelas de contrato finalizada.")

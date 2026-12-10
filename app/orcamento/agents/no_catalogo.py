@@ -108,6 +108,7 @@ async def carregar_ou_criar_cache_vetorial(forcar_atualizacao: bool = False) -> 
 async def processar_produto_paralelo(item, catalogo_empresa, empresa_atual, permitir_outros=False):
     """Executa a busca vetorial por matriz e a decisão da LLM concorrentemente por item."""
     nome_solicitado = item["name"]
+    nome_solititado_descricao = item["name_original"]
     
     # 1. Transforma o texto solicitado em vetor matemático
     vetor_pedido = await embeddings_model.aembed_query(nome_solicitado)
@@ -166,7 +167,7 @@ async def processar_produto_paralelo(item, catalogo_empresa, empresa_atual, perm
             "source": "catalogo", 
             "status_estoque": "",
             "status": "normal",
-            "descricao_solicitada": item["name"],
+            "descricao_solicitada": item["name_original"],
         }
 
     pool_formatado = json.dumps(pool_reduzido, ensure_ascii=False, default=str)
@@ -539,7 +540,7 @@ Não escreva texto adicional.
             "source": "catalogo",
             "status_estoque": "",
             "status": "normal",
-            "descricao_solicitada": nome_solicitado
+            "descricao_solicitada": nome_solititado_descricao
         }
 
         if not permitir_outros:
@@ -560,7 +561,7 @@ Não escreva texto adicional.
                 "source": "catalogo",
                 "status_estoque": "",
                 "status": "alternativo",
-                "descricao_solicitada": nome_solicitado
+                "descricao_solicitada": nome_solititado_descricao
             })
 
             if len(produtos_alternativos) == 3:

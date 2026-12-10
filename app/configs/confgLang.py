@@ -27,6 +27,8 @@ os.makedirs(EMBEDDING_DIR, exist_ok=True)
 
 ARQUIVO_VETORES_CACHE = os.path.join(EMBEDDING_DIR, "catalogo_vetores_cache.pkl")
 ARQUIVO_CONTROLE_CACHE = os.path.join(EMBEDDING_DIR, "cache_vetores_data.txt")
+ARQUIVO_VINCULO_PRODUTOS_CACHE = os.path.join(EMBEDDING_DIR, "cache_vinculos_produtos.pkl")
+ARQUIVO_CONTROLE_VINCULO_CACHE = os.path.join(EMBEDDING_DIR, "cache_vinculo_data.txt")
 
 # Instanciação dos Modelos de Linguagem
 llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)

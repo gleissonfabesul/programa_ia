@@ -457,3 +457,26 @@ class RepositorioProdutos:
                 return None
 
             return dict(row._mapping)
+
+    async def buscar_vinculos_produtos(self):
+        query = text("""
+            SELECT
+                CD_INDEX,
+                CD_PRODUTO,
+                CD_PESSOA,
+                TX_SOLICITADO,
+                TX_ESCOLHIDO,
+                NR_QTDE_SELECIONADA
+            FROM FABESUL_ERP_WEB.dbo.AGENTE_VINCULO_PRODUTOS
+            WHERE
+                TX_SOLICITADO IS NOT NULL
+                AND CD_PRODUTO IS NOT NULL
+        """)
+
+        with SessaoLocal() as db:
+            resultado = db.execute(query)
+
+            return [
+                dict(row)
+                for row in resultado.mappings().all()
+            ]
